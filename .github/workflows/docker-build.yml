@@ -51,6 +51,7 @@ jobs:
           INPUT_METACUBEXD_VERSION: ${{ inputs.metacubexd_version }}
           INPUT_PLATFORMS: ${{ inputs.platforms }}
           INPUT_UPDATE_LATEST: ${{ inputs.update_latest }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           MI_VERSION=$(grep -E '^MI_VERSION=' .env | cut -d'=' -f2 | tr -d '[:space:]')
@@ -69,6 +70,35 @@ jobs:
           PLATFORMS="${INPUT_PLATFORMS:-linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6,linux/ppc64le,linux/riscv64,linux/s390x}"
           UPDATE_LATEST="${INPUT_UPDATE_LATEST:-true}"
           if [ "$UPDATE_LATEST" != "true" ]; then UPDATE_LATEST="false"; fi
+
+          # 根据目标版本实际上游发布的内核资产过滤平台（例如 v1.19.0~v1.19.5 无 ppc64le 资产）
+          RELEASE_JSON=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/${MI_VERSION}")
+          AVAILABLE_ASSETS=$(printf '%s' "$RELEASE_JSON" | grep -o '"name": *"[^"]*"' | sed -E 's/.*"name": *"([^"]*)"/\1/' || true)
+          FILTERED_PLATFORMS=""
+          IFS=',' read -ra PLATFORM_LIST <<< "$PLATFORMS"
+          for p in "${PLATFORM_LIST[@]}"; do
+            case "$p" in
+              linux/amd64)   ASSET="mihomo-linux-amd64-compatible-${MI_VERSION}.gz" ;;
+              linux/arm64)   ASSET="mihomo-linux-arm64-${MI_VERSION}.gz" ;;
+              linux/arm/v7)  ASSET="mihomo-linux-armv7-${MI_VERSION}.gz" ;;
+              linux/arm/v6)  ASSET="mihomo-linux-armv6-${MI_VERSION}.gz" ;;
+              linux/ppc64le) ASSET="mihomo-linux-ppc64le-${MI_VERSION}.gz" ;;
+              linux/riscv64) ASSET="mihomo-linux-riscv64-${MI_VERSION}.gz" ;;
+              linux/s390x)   ASSET="mihomo-linux-s390x-${MI_VERSION}.gz" ;;
+              *) echo "::error::不支持的平台: $p"; exit 1 ;;
+            esac
+            if printf '%s\n' "$AVAILABLE_ASSETS" | grep -Fxq "$ASSET"; then
+              FILTERED_PLATFORMS="${FILTERED_PLATFORMS:+${FILTERED_PLATFORMS},}${p}"
+            else
+              echo "::warning::Mihomo ${MI_VERSION} 未发布 ${ASSET}，跳过平台 ${p}"
+            fi
+          done
+          if [ -z "$FILTERED_PLATFORMS" ]; then
+            echo "::error::没有可构建的平台（${MI_VERSION}）"
+            exit 1
+          fi
+          PLATFORMS="$FILTERED_PLATFORMS"
 
           IMAGE_FULL_NAME="${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}"
           OCI_DESCRIPTION="Mihomo（Clash Meta）内核 ${MI_VERSION} + Metacubexd 面板 ${METACUBEXD_VERSION} + Caddy 的多架构一体化代理镜像。 | Multi-arch proxy image bundling Mihomo ${MI_VERSION}, Metacubexd ${METACUBEXD_VERSION} dashboard and Caddy."
@@ -142,6 +172,8 @@ jobs:
             org.opencontainers.image.authors=daitcl
             com.daitcl.mihomo.version=${{ env.MI_VERSION }}
             com.daitcl.metacubexd.version=${{ env.METACUBEXD_VERSION }}
+            com.daitcl.mihomo.website=https://www.daitcc.top
+            com.daitcl.mihomo.blog=https://blog.daitcc.top
             com.daitcl.mihomo.config-path=/root/.config/mihomo/config.yaml
             com.daitcl.mihomo.config-template=/app/config.yaml.template
             com.daitcl.mihomo.ports=7890,7891,7892,7893,7894,9090,8080
@@ -156,6 +188,8 @@ jobs:
             index:org.opencontainers.image.authors=daitcl
             index:com.daitcl.mihomo.version=${{ env.MI_VERSION }}
             index:com.daitcl.metacubexd.version=${{ env.METACUBEXD_VERSION }}
+            index:com.daitcl.mihomo.website=https://www.daitcc.top
+            index:com.daitcl.mihomo.blog=https://blog.daitcc.top
             index:com.daitcl.mihomo.config-path=/root/.config/mihomo/config.yaml
             index:com.daitcl.mihomo.config-template=/app/config.yaml.template
             index:com.daitcl.mihomo.ports=7890,7891,7892,7893,7894,9090,8080
