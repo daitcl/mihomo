@@ -9,6 +9,24 @@ on:
       - Caddyfile
       - config.yaml.template
   workflow_dispatch:
+    inputs:
+      mi_version:
+        description: '覆盖 MI_VERSION（留空使用 .env）'
+        required: false
+        type: string
+      metacubexd_version:
+        description: '覆盖 METACUBEXD_VERSION（留空使用 .env）'
+        required: false
+        type: string
+      platforms:
+        description: '目标平台，逗号分隔（留空使用默认 7 平台）'
+        required: false
+        type: string
+      update_latest:
+        description: '是否同时更新 latest 标签与 Docker Hub 描述（回编历史版本时取消勾选）'
+        required: false
+        type: boolean
+        default: true
 
 env:
   REGISTRY: ghcr.io
@@ -28,12 +46,53 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set environment variables
+        env:
+          INPUT_MI_VERSION: ${{ inputs.mi_version }}
+          INPUT_METACUBEXD_VERSION: ${{ inputs.metacubexd_version }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          INPUT_UPDATE_LATEST: ${{ inputs.update_latest }}
         run: |
+          set -euo pipefail
           MI_VERSION=$(grep -E '^MI_VERSION=' .env | cut -d'=' -f2 | tr -d '[:space:]')
           METACUBEXD_VERSION=$(grep -E '^METACUBEXD_VERSION=' .env | cut -d'=' -f2 | tr -d '[:space:]')
-          echo "MI_VERSION=$MI_VERSION" >> $GITHUB_ENV
-          echo "METACUBEXD_VERSION=$METACUBEXD_VERSION" >> $GITHUB_ENV
-          echo "IMAGE_FULL_NAME=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}" >> $GITHUB_ENV
+          if [ -n "${INPUT_MI_VERSION:-}" ]; then MI_VERSION="${INPUT_MI_VERSION}"; fi
+          if [ -n "${INPUT_METACUBEXD_VERSION:-}" ]; then METACUBEXD_VERSION="${INPUT_METACUBEXD_VERSION}"; fi
+
+          # 简单校验版本号格式，避免非法输入进入构建
+          for v in "$MI_VERSION" "$METACUBEXD_VERSION"; do
+            if ! printf '%s' "$v" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::非法的版本号: $v（应形如 v1.19.35）"
+              exit 1
+            fi
+          done
+
+          PLATFORMS="${INPUT_PLATFORMS:-linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6,linux/ppc64le,linux/riscv64,linux/s390x}"
+          UPDATE_LATEST="${INPUT_UPDATE_LATEST:-true}"
+          if [ "$UPDATE_LATEST" != "true" ]; then UPDATE_LATEST="false"; fi
+
+          IMAGE_FULL_NAME="${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}"
+          OCI_DESCRIPTION="Mihomo（Clash Meta）内核 ${MI_VERSION} + Metacubexd 面板 ${METACUBEXD_VERSION} + Caddy 的多架构一体化代理镜像。 | Multi-arch proxy image bundling Mihomo ${MI_VERSION}, Metacubexd ${METACUBEXD_VERSION} dashboard and Caddy."
+
+          {
+            echo "MI_VERSION=$MI_VERSION"
+            echo "METACUBEXD_VERSION=$METACUBEXD_VERSION"
+            echo "IMAGE_FULL_NAME=$IMAGE_FULL_NAME"
+            echo "PLATFORMS=$PLATFORMS"
+            echo "UPDATE_LATEST=$UPDATE_LATEST"
+            echo "OCI_DESCRIPTION=$OCI_DESCRIPTION"
+            echo "TAGS<<EOF"
+            echo "${IMAGE_FULL_NAME}:${MI_VERSION}"
+            echo "${{ env.DOCKERHUB_IMAGE_NAME }}:${MI_VERSION}"
+            if [ "$UPDATE_LATEST" = "true" ]; then
+              echo "${IMAGE_FULL_NAME}:latest"
+              echo "${{ env.DOCKERHUB_IMAGE_NAME }}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+          echo "MI_VERSION=$MI_VERSION"
+          echo "METACUBEXD_VERSION=$METACUBEXD_VERSION"
+          echo "PLATFORMS=$PLATFORMS"
+          echo "UPDATE_LATEST=$UPDATE_LATEST"
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
@@ -62,23 +121,44 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
-          tags: |
-            ${{ env.IMAGE_FULL_NAME }}:${{ env.MI_VERSION }}
-            ${{ env.IMAGE_FULL_NAME }}:latest
-            ${{ env.DOCKERHUB_IMAGE_NAME }}:${{ env.MI_VERSION }}
-            ${{ env.DOCKERHUB_IMAGE_NAME }}:latest
+          tags: ${{ env.TAGS }}
           build-args: |
             MI_VERSION=${{ env.MI_VERSION }}
             METACUBEXD_VERSION=${{ env.METACUBEXD_VERSION }}
-          platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6,linux/ppc64le,linux/riscv64,linux/s390x
+          platforms: ${{ env.PLATFORMS }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: false
-          # 添加 OCI Annotations，让版本信息出现在 Manifest 顶层
+          # 添加 OCI Annotations，让版本/描述信息出现在 Manifest 顶层（GHCR 包描述读取 manifest index 的 description）
           annotations: |
+            org.opencontainers.image.title=mihomo
+            org.opencontainers.image.description=${{ env.OCI_DESCRIPTION }}
             org.opencontainers.image.version=${{ env.MI_VERSION }}
+            org.opencontainers.image.url=https://www.daitcc.top
+            org.opencontainers.image.source=https://github.com/daitcl/mihomo
+            org.opencontainers.image.documentation=https://github.com/daitcl/mihomo/blob/main/README.md
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.vendor=daitcl
+            org.opencontainers.image.authors=daitcl
             com.daitcl.mihomo.version=${{ env.MI_VERSION }}
             com.daitcl.metacubexd.version=${{ env.METACUBEXD_VERSION }}
+            com.daitcl.mihomo.config-path=/root/.config/mihomo/config.yaml
+            com.daitcl.mihomo.config-template=/app/config.yaml.template
+            com.daitcl.mihomo.ports=7890,7891,7892,7893,7894,9090,8080
+            index:org.opencontainers.image.title=mihomo
+            index:org.opencontainers.image.description=${{ env.OCI_DESCRIPTION }}
+            index:org.opencontainers.image.version=${{ env.MI_VERSION }}
+            index:org.opencontainers.image.url=https://www.daitcc.top
+            index:org.opencontainers.image.source=https://github.com/daitcl/mihomo
+            index:org.opencontainers.image.documentation=https://github.com/daitcl/mihomo/blob/main/README.md
+            index:org.opencontainers.image.licenses=MIT
+            index:org.opencontainers.image.vendor=daitcl
+            index:org.opencontainers.image.authors=daitcl
+            index:com.daitcl.mihomo.version=${{ env.MI_VERSION }}
+            index:com.daitcl.metacubexd.version=${{ env.METACUBEXD_VERSION }}
+            index:com.daitcl.mihomo.config-path=/root/.config/mihomo/config.yaml
+            index:com.daitcl.mihomo.config-template=/app/config.yaml.template
+            index:com.daitcl.mihomo.ports=7890,7891,7892,7893,7894,9090,8080
 
       - name: Generate release notes
         run: |
@@ -91,6 +171,7 @@ jobs:
           grep -A2 "构建信息" release_notes.md || echo "生成成功"
 
       - name: Update Docker Hub description
+        if: ${{ env.UPDATE_LATEST == 'true' }}
         uses: peter-evans/dockerhub-description@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -102,5 +183,8 @@ jobs:
         run: |
           echo "✅ 构建成功！"
           echo "镜像: ${{ env.DOCKERHUB_IMAGE_NAME }}:${{ env.MI_VERSION }}"
+          echo "GHCR: ${{ env.IMAGE_FULL_NAME }}:${{ env.MI_VERSION }}"
           echo "Mihomo: ${{ env.MI_VERSION }}"
           echo "Metacubexd: ${{ env.METACUBEXD_VERSION }}"
+          echo "平台: ${{ env.PLATFORMS }}"
+          echo "更新 latest: ${{ env.UPDATE_LATEST }}"

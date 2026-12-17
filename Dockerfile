@@ -24,18 +24,25 @@ RUN echo "正在克隆 MetaCubeX/metacubexd 版本: ${METACUBEXD_VERSION}" \
     && git clone -b ${METACUBEXD_VERSION} --depth 1 https://github.com/MetaCubeX/metacubexd.git . \
     || (echo "克隆失败，尝试使用 main 分支..." && git clone --depth 1 https://github.com/MetaCubeX/metacubexd.git .)
 
-# 安装依赖并构建静态资源（定向构建 @metacubexd/ui）
-RUN echo "安装依赖..." \
-    && pnpm install --frozen-lockfile --ignore-scripts \
-    && echo "构建静态资源..." \
-    && pnpm --filter @metacubexd/ui generate \
-    && echo "构建完成。"
-
-# 直接使用 Nuxt 标准输出目录，复制到统一路径供后续阶段使用
-RUN test -f /build/packages/ui/.output/public/index.html \
-    && echo "✅ 前端产物验证通过" \
-    && mkdir -p /build/final \
-    && cp -r /build/packages/ui/.output/public/* /build/final/
+# 安装依赖并构建静态资源
+# - 新版 Metacubexd（monorepo，含 packages/ui）使用 pnpm --filter @metacubexd/ui generate，产物在 packages/ui/.output/public
+# - 旧版 Metacubexd（单包 Vite 工程，如 v1.195.0 ~ v1.251.3）使用 pnpm build，产物在 dist
+# 这样同一份 Dockerfile 既能构建当前版本，也能回编历史版本的多架构镜像
+RUN set -eux; \
+    echo "安装依赖..."; \
+    pnpm install --frozen-lockfile --ignore-scripts; \
+    echo "构建静态资源..."; \
+    if [ -f /build/packages/ui/package.json ]; then \
+      pnpm --filter @metacubexd/ui generate; \
+      OUTPUT_DIR="packages/ui/.output/public"; \
+    else \
+      pnpm build; \
+      OUTPUT_DIR="dist"; \
+    fi; \
+    test -f "/build/${OUTPUT_DIR}/index.html"; \
+    echo "✅ 前端产物验证通过: /build/${OUTPUT_DIR}"; \
+    mkdir -p /build/final; \
+    cp -r "/build/${OUTPUT_DIR}/"* /build/final/
 
 # ========== 第二阶段：获取目标架构的 Mihomo 内核 ==========
 # 不加 --platform，使其运行在目标架构上，TARGETARCH 才是真实的目标架构
@@ -79,10 +86,19 @@ ENV MI_VERSION=${MI_VERSION} \
     SUBSCRIBE_MODE="auto"
 
 LABEL org.opencontainers.image.title="mihomo" \
+      org.opencontainers.image.description="Mihomo（Clash Meta）内核 ${MI_VERSION} + Metacubexd 面板 ${METACUBEXD_VERSION} + Caddy 的多架构一体化代理镜像。 | Multi-arch proxy image bundling Mihomo ${MI_VERSION}, Metacubexd ${METACUBEXD_VERSION} dashboard and Caddy." \
       org.opencontainers.image.version="${MI_VERSION}" \
-      org.opencontainers.image.description="Mihomo with Metacubexd dashboard, powered by Caddy" \
+      org.opencontainers.image.url="https://www.daitcc.top" \
+      org.opencontainers.image.source="https://github.com/daitcl/mihomo" \
+      org.opencontainers.image.documentation="https://github.com/daitcl/mihomo/blob/main/README.md" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.vendor="daitcl" \
+      org.opencontainers.image.authors="daitcl" \
       com.daitcl.mihomo.version="${MI_VERSION}" \
-      com.daitcl.metacubexd.version="${METACUBEXD_VERSION}"
+      com.daitcl.metacubexd.version="${METACUBEXD_VERSION}" \
+      com.daitcl.mihomo.config-path="/root/.config/mihomo/config.yaml" \
+      com.daitcl.mihomo.config-template="/app/config.yaml.template" \
+      com.daitcl.mihomo.ports="7890,7891,7892,7893,7894,9090,8080"
 
 # 安装运行时依赖
 RUN apk add --no-cache curl bash gettext coreutils tzdata libcap \
