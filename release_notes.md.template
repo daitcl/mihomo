@@ -75,6 +75,37 @@ docker pull ghcr.io/daitcl/mihomo:{{MI_VERSION}}
 
 ---
 
+## 🏗 支持的平台 / 架构
+
+镜像为**多架构清单（manifest list）**，`docker pull` 时会按宿主机架构自动选择对应镜像，无需手动指定：
+
+| 平台 | 架构 | 典型设备 | mihomo 内核资源 |
+|---|---|---|---|
+| `linux/amd64` | x86-64 | 绝大多数 x86 服务器 / NAS / 软路由 | `mihomo-linux-amd64-compatible-*.gz` |
+| `linux/arm64` | ARMv8 64 位 | 树莓派 3/4/5（64 位系统）、ARM 服务器、Oracle 云 A1 | `mihomo-linux-arm64-*.gz` |
+| `linux/arm/v7` | ARMv7 32 位 | 树莓派 2/3/4（32 位系统）、多数 ARM 路由器 / 电视盒子 | `mihomo-linux-armv7-*.gz` |
+| `linux/arm/v6` | ARMv6 32 位 | 树莓派 1 / Zero、部分老旧 ARM 设备 | `mihomo-linux-armv6-*.gz` |
+| `linux/ppc64le` | PowerPC 64 位小端 | IBM POWER / 部分云主机 | `mihomo-linux-ppc64le-*.gz` |
+| `linux/riscv64` | RISC-V 64 位 | RISC-V 开发板 / 云实例 | `mihomo-linux-riscv64-*.gz` |
+| `linux/s390x` | IBM Z 大型机 | IBM Z / LinuxONE | `mihomo-linux-s390x-*.gz` |
+
+说明：
+
+- 未提供 `linux/386`（32 位 x86）、`linux/loong64`、`linux/mips*`：运行时基础镜像 `caddy:2-alpine` 没有这些架构的官方镜像（Alpine 有 386，但 Caddy 官方不发布 386），因此无法直接构建；这些平台需自行替换 Caddy 为 Nginx 等方式单独构建。
+- 若 `docker pull` 报 `no matching manifest for linux/xxx`，说明目标架构不在上表内。
+- 指定架构拉取（用于验证或在模拟环境中运行）：
+
+```bash
+docker pull --platform linux/arm/v7 daitcl/mihomo:latest
+```
+
+- 每个架构的镜像内都会按目标架构下载对应的 mihomo 内核与 Caddy（多阶段构建中内核阶段在目标架构下执行，前端产物与架构无关，只构建一次）。
+- 内存：32 位 ARM 设备（`arm/v6`、`arm/v7`）建议至少有 128 MB 可用内存；内核与规则集为内存敏感型，内存过小的设备可通过手动配置精简规则集。
+
+**English:** The image is a multi-architecture manifest list, so `docker pull` automatically selects the image matching the host architecture. Supported platforms: `linux/amd64` (x86-64), `linux/arm64` (ARMv8 64-bit), `linux/arm/v7` (32-bit ARMv7, most Raspberry Pi / ARM routers), `linux/arm/v6` (ARMv6, Raspberry Pi 1 / Zero), `linux/ppc64le`, `linux/riscv64` and `linux/s390x`. `linux/386`, `linux/loong64` and `linux/mips*` are not provided because the base `caddy:2-alpine` image has no official build for them. Use `docker pull --platform linux/arm/v7 daitcl/mihomo:latest` to pull a specific architecture explicitly.
+
+---
+
 ## 📦 单容器运行方式（详细）
 
 ```bash

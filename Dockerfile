@@ -42,15 +42,21 @@ RUN test -f /build/packages/ui/.output/public/index.html \
 FROM alpine:3.20 AS kernel
 
 ARG TARGETARCH
+ARG TARGETVARIANT
 ARG MI_VERSION
 
 RUN apk add --no-cache curl ca-certificates gzip
 
 RUN set -eux; \
-    case "$TARGETARCH" in \
-      amd64) ASSET="mihomo-linux-amd64-compatible-${MI_VERSION}.gz" ;; \
-      arm64) ASSET="mihomo-linux-arm64-${MI_VERSION}.gz" ;; \
-      *) echo "unsupported arch: $TARGETARCH" >&2; exit 1 ;; \
+    case "${TARGETARCH}/${TARGETVARIANT}" in \
+      amd64/*)   ASSET="mihomo-linux-amd64-compatible-${MI_VERSION}.gz" ;; \
+      arm64/*)   ASSET="mihomo-linux-arm64-${MI_VERSION}.gz" ;; \
+      arm/v7)    ASSET="mihomo-linux-armv7-${MI_VERSION}.gz" ;; \
+      arm/v6)    ASSET="mihomo-linux-armv6-${MI_VERSION}.gz" ;; \
+      ppc64le/*) ASSET="mihomo-linux-ppc64le-${MI_VERSION}.gz" ;; \
+      riscv64/*) ASSET="mihomo-linux-riscv64-${MI_VERSION}.gz" ;; \
+      s390x/*)   ASSET="mihomo-linux-s390x-${MI_VERSION}.gz" ;; \
+      *) echo "unsupported platform: ${TARGETARCH}/${TARGETVARIANT}" >&2; exit 1 ;; \
     esac; \
     curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MI_VERSION}/${ASSET}" -o /tmp/mihomo.gz; \
     gunzip -c /tmp/mihomo.gz > /usr/local/bin/mihomo; \
