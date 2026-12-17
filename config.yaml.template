@@ -24,17 +24,12 @@ tun:
   auto-redirect: true
   auto-detect-interface: true
 
-# 单代理提供者配置
+# 代理提供者配置
+# 由入口脚本 docker-entrypoint.sh 按环境变量生成：
+#   单订阅：SUBSCRIBE_URL / SUBSCRIBE_NAME
+#   多订阅：SUBSCRIBE_URL_1..N / SUBSCRIBE_NAME_1..N / SUBSCRIBE_PREFIX_1..N
 proxy-providers:
-  ${SUBSCRIBE_NAME}:
-    type: http
-    url: "${SUBSCRIBE_URL}"
-    path: ./providers/main.yaml
-    interval: 86400
-    health-check:
-      enable: true
-      url: "https://www.gstatic.com/generate_204"
-      interval: 300
+${PROXY_PROVIDERS}
 
 # 地理数据源
 geodata-mode: true

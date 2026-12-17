@@ -10,8 +10,17 @@ services:
       - TZ=Asia/Shanghai
       - LOG_LEVEL=silent
       - CLASH_SECRET= your_clash_secret
+      # 单订阅模式（默认）：只需 SUBSCRIBE_URL / SUBSCRIBE_NAME
       - SUBSCRIBE_URL=your_subscribe_url
       - SUBSCRIBE_NAME=your_subscribe_name
+      # 多订阅模式：取消注释并填写 SUBSCRIBE_URL_1..N（N 最多 20），
+      # 只要设置了任一 SUBSCRIBE_URL_N 即自动切换为多订阅（忽略上面的单订阅变量）
+      # - SUBSCRIBE_MODE=auto            # auto（默认）/ single / multi
+      # - SUBSCRIBE_URL_1=https://example.com/sub?token=aaa
+      # - SUBSCRIBE_NAME_1=airport1
+      # - SUBSCRIBE_URL_2=https://example.org/sub?token=bbb
+      # - SUBSCRIBE_NAME_2=airport2
+      # - SUBSCRIBE_PREFIX_2=[机场2]     # 可选：给该订阅节点名加前缀
     ports:
       - "7890:7890"  # HTTP代理
       - "7891:7891"  # SOCKS5代理

@@ -69,7 +69,8 @@ ENV MI_VERSION=${MI_VERSION} \
     LOG_LEVEL="info" \
     CLASH_SECRET="" \
     SUBSCRIBE_NAME="default" \
-    SUBSCRIBE_URL=""
+    SUBSCRIBE_URL="" \
+    SUBSCRIBE_MODE="auto"
 
 LABEL org.opencontainers.image.title="mihomo" \
       org.opencontainers.image.version="${MI_VERSION}" \

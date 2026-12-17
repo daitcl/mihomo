@@ -52,8 +52,12 @@ docker run -d --name mihomo --restart always --network clash-net \
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `SUBSCRIBE_URL` | （必填） | 订阅链接，格式 `https://...`，容器会用它生成 `proxy-providers` 配置 |
-| `SUBSCRIBE_NAME` | `default` | 订阅在配置中的名称，建议使用英文字母/数字（不能有空格或特殊字符） |
+| `SUBSCRIBE_MODE` | `auto` | 订阅模式：`auto` 自动判断（设置了任一 `SUBSCRIBE_URL_N` 即多订阅，否则单订阅）、`single` 强制单订阅、`multi` 强制多订阅 |
+| `SUBSCRIBE_URL` | 单订阅必填 | 单订阅链接，格式 `https://...`，容器会用它生成 `proxy-providers` 配置 |
+| `SUBSCRIBE_NAME` | `default` | 单订阅在配置中的名称，建议使用英文字母/数字（不能有空格或特殊字符）；留空或为 `default` 时使用 `main`（`default` 是 mihomo 保留的提供者名） |
+| `SUBSCRIBE_URL_1..20` | 空 | 多订阅链接，从 `_1` 开始编号，最多 20 个；设置任意一个即自动启用多订阅模式 |
+| `SUBSCRIBE_NAME_1..20` | `subN` | 第 N 个订阅在配置中的名称；留空或为 `default` 时使用 `subN`，重名时自动追加 `_2`、`_3` 后缀 |
+| `SUBSCRIBE_PREFIX_1..20` | 空 | 可选：第 N 个订阅的节点名前缀（写入 `override.additional-prefix`），用于区分不同订阅的同名节点 |
 | `CLASH_SECRET` | 空 | 外部控制器（9090 端口）的访问密钥；**设置后访问面板也需要输入** |
 | `LOG_LEVEL` | `info` | mihomo 日志级别，可设为 `silent` 关闭大部分日志 |
 | `TZ`（非脚本） | `Asia/Shanghai` | 时区，供容器内 `tzdata` 使用 |
@@ -150,6 +154,14 @@ services:
       - CLASH_SECRET=
       - SUBSCRIBE_URL=your_subscribe_url
       - SUBSCRIBE_NAME=your_subscribe_name
+      # 多订阅：取消注释并填写 SUBSCRIBE_URL_1..N（N 最多 20），
+      # 设置了任一 SUBSCRIBE_URL_N 即自动切换为多订阅（忽略上面的单订阅变量）
+      # - SUBSCRIBE_MODE=auto            # auto（默认）/ single / multi
+      # - SUBSCRIBE_URL_1=https://example.com/sub?token=aaa
+      # - SUBSCRIBE_NAME_1=airport1
+      # - SUBSCRIBE_URL_2=https://example.org/sub?token=bbb
+      # - SUBSCRIBE_NAME_2=airport2
+      # - SUBSCRIBE_PREFIX_2="[机场2] "  # 可选：给该订阅节点名加前缀
     ports:
       - "7890:7890"  # HTTP代理
       - "7891:7891"  # SOCKS5代理
@@ -183,18 +195,132 @@ networks:
 
 > 若容器网络 `clash-net` 不存在，`docker-compose up -d` 会自动创建（compose 会管理声明的网络）。单独使用 `docker network create` 仅用于 `docker run` 场景。
 
+## 📡 多个订阅链接的使用
+
+容器支持在**运行时**通过环境变量选择单订阅或多订阅，无需手动编辑配置文件：
+
+- **单订阅**（默认）：设置 `SUBSCRIBE_URL`（可选 `SUBSCRIBE_NAME`）。
+- **多订阅**：设置 `SUBSCRIBE_URL_1`、`SUBSCRIBE_URL_2` …（可选 `SUBSCRIBE_NAME_N`、`SUBSCRIBE_PREFIX_N`）。`SUBSCRIBE_MODE=auto`（默认）下，只要设置了任意一个 `SUBSCRIBE_URL_N` 就自动切换为多订阅，并忽略 `SUBSCRIBE_URL`。
+- **显式指定模式**：`SUBSCRIBE_MODE=single` 强制单订阅、`SUBSCRIBE_MODE=multi` 强制多订阅、`SUBSCRIBE_MODE=auto` 自动判断（默认）。
+
+### 方式一：多订阅环境变量（推荐）
+
+`docker run` 示例（在原有命令基础上替换订阅相关变量）：
+
+```bash
+docker run -d --name mihomo --restart always --network clash-net \
+  -p 7890:7890 -p 7891:7891 -p 7892:7892 -p 7893:7893 -p 7894:7894 \
+  -p 9090:9090 -p 8080:8080 \
+  -e SUBSCRIBE_URL_1="https://example.com/sub?token=aaa" \
+  -e SUBSCRIBE_NAME_1="airport1" \
+  -e SUBSCRIBE_URL_2="https://example.org/sub?token=bbb" \
+  -e SUBSCRIBE_NAME_2="airport2" \
+  -e SUBSCRIBE_PREFIX_2="[机场2] " \
+  -e TZ=Asia/Shanghai \
+  daitcl/mihomo:{{MI_VERSION}}
+```
+
+`docker-compose.yml` 示例（映射写法可避免前缀末尾空格被 YAML 裁剪）：
+
+```yaml
+    environment:
+      TZ: Asia/Shanghai
+      LOG_LEVEL: silent
+      CLASH_SECRET: your_clash_secret
+      SUBSCRIBE_URL_1: "https://example.com/sub?token=aaa"
+      SUBSCRIBE_NAME_1: airport1
+      SUBSCRIBE_URL_2: "https://example.org/sub?token=bbb"
+      SUBSCRIBE_NAME_2: airport2
+      SUBSCRIBE_PREFIX_2: "[机场2] "
+```
+
+生成规则：
+
+- 第 N 个订阅的提供者名称取 `SUBSCRIBE_NAME_N`，留空或为 `default` 时使用 `subN`；若与已有名称重复，自动追加 `_2`、`_3` 等后缀。节点缓存文件为 `./providers/provider-N.yaml`。
+- 设置了 `SUBSCRIBE_PREFIX_N` 时，会写入该提供者的 `override.additional-prefix`，给该订阅的全部节点名加上前缀。
+- `SUBSCRIBE_MODE=multi` 但只设置了 `SUBSCRIBE_URL` 时，会把它当作一个订阅处理（提供者名沿用 `SUBSCRIBE_NAME`，留空/`default` 时为 `main`）。
+- 模板中 `proxy-groups` 的地区分组（香港/台湾/日本/美国/新加坡等）、`自动选择`、`全部节点` 使用了 `include-all: true`，会自动包含所有 `proxy-providers` 的节点，无需修改分组即可同时使用多个订阅。
+- 如需只让某个分组使用指定订阅，或进一步自定义 `filter` / `exclude-filter`，可编辑首次生成的 `./clash-config/config.yaml`（见方式二）。
+
+### 方式二：手动编辑 config.yaml（高级自定义）
+
+如果需要对每个订阅单独配置 `filter`、`exclude-filter`、`header`、`proxy` 等模板未覆盖的选项，可以挂载 `./clash-config/config.yaml` 手动维护：
+
+1. **首次启动生成配置**：按上文任一方式启动容器（需挂载 `./clash-config:/root/.config/mihomo`），容器会自动生成 `config.yaml`。
+2. **停止容器**：`docker stop mihomo`（或 `docker-compose down`）。
+3. **编辑 `./clash-config/config.yaml`**：把 `proxy-providers` 改为多个条目（示例见下）。建议为每个提供者指定不同的 `path`（或省略该字段，由 mihomo 按 URL 哈希自动命名），显式指定的路径需位于 mihomo 配置目录（`/root/.config/mihomo`）内。
+4. **校验配置**：
+
+```bash
+docker run --rm --entrypoint mihomo \
+  -v "$(pwd)/clash-config:/root/.config/mihomo" \
+  daitcl/mihomo:{{MI_VERSION}} -d /root/.config/mihomo -t
+```
+
+5. **重启容器**：`docker restart mihomo`。
+6. **在面板确认**：打开 `http://<服务器IP>:8080`，在「代理提供者 / Providers」页面可分别看到各订阅，并可单独点击更新。
+
+手动配置示例：
+
+```yaml
+proxy-providers:
+  airport1:
+    type: http
+    url: "https://example.com/sub?token=aaa"
+    path: ./providers/airport1.yaml
+    interval: 86400
+    health-check:
+      enable: true
+      url: "https://www.gstatic.com/generate_204"
+      interval: 300
+
+  airport2:
+    type: http
+    url: "https://example.org/sub?token=bbb"
+    path: ./providers/airport2.yaml
+    interval: 86400
+    health-check:
+      enable: true
+      url: "https://www.gstatic.com/generate_204"
+      interval: 300
+    # 可选：给节点名加前缀，避免与其它订阅的节点重名（面板中更易区分）
+    override:
+      additional-prefix: "[机场2] "
+```
+
+只让某个分组使用指定订阅，可改用 `use:`：
+
+```yaml
+  - name: 机场2专用
+    type: select
+    use:
+      - airport2
+    filter: "(?i)港|hk|日本|jp|新加坡|sg|美|us"
+```
+
+### 注意事项
+
+- 只要挂载目录中已存在 `config.yaml`，容器启动时就不会再用环境变量（`SUBSCRIBE_*`）重新生成配置；修改环境变量后需先删除旧的 `config.yaml`（或直接编辑该文件）再重启容器。
+- 容器启动日志会打印当前订阅模式与各提供者名称（`订阅模式: 多订阅（2 个）`、`订阅名称: airport1, airport2`），可用于确认配置是否生效。
+- 多个订阅会各自按 `interval`（秒）定时更新，也可在面板单独更新，或调用 API：
+  `curl -X PUT http://<IP>:9090/providers/proxies/airport1`（设置了 `CLASH_SECRET` 时需加 `-H "Authorization: Bearer <secret>"`；经 8080 面板访问时路径为 `/api/providers/proxies/airport1`）。
+- 不同订阅存在同名节点时，建议通过 `SUBSCRIBE_PREFIX_N`（或手动配置中的 `override.additional-prefix` / `override.proxy-name`）加以区分，避免面板中同名节点难以分辨。
+- 订阅节点较多时，健康检查与测速会相应变慢；可在手动配置中通过 provider 或分组的 `filter` / `exclude-filter` 只保留需要的节点。
+
+**English:** The container supports choosing single- or multi-subscription mode at runtime via environment variables. Single mode uses `SUBSCRIBE_URL` / `SUBSCRIBE_NAME`; multi mode uses `SUBSCRIBE_URL_1..20` / `SUBSCRIBE_NAME_1..20` / `SUBSCRIBE_PREFIX_1..20`. With the default `SUBSCRIBE_MODE=auto`, setting any `SUBSCRIBE_URL_N` switches to multi mode automatically; use `SUBSCRIBE_MODE=single` or `multi` to force a mode. The entrypoint generates the `proxy-providers` block at first start (provider N uses `SUBSCRIBE_NAME_N` or `subN`, cache path `./providers/provider-N.yaml`, optional node-name prefix via `SUBSCRIBE_PREFIX_N`), and groups using `include-all: true` automatically include nodes from all providers. For advanced per-provider options (such as `filter` or `exclude-filter`), you can still mount and edit `./clash-config/config.yaml` manually as described above; note that an existing `config.yaml` is never overwritten.
+
 ---
 
 ## 🛠 使用技巧
 
-- **切换订阅**：更新容器挂载目录内的 `config.yaml`，或修改 `SUBSCRIBE_URL` 后重建容器。
+- **切换订阅**：修改 `SUBSCRIBE_*` 环境变量后删除 `./clash-config/config.yaml` 并重建/重启容器；或直接编辑挂载目录内的 `config.yaml`。
 - **修改自定义规则**：编辑挂载目录 `/root/.config/mihomo` 下的 `config.yaml`（首次由模板生成的）。注意：模板只在配置不存在时生效。
 - **重启生效**：配置文件改动后 `docker restart mihomo`。
 
 ## ⚠️ 常见问题
 
 - **面板打不开**：检查 `8080` 端口是否映射，`docker logs mihomo` 查看 Caddy 日志。
-- **订阅配置无效**：确认 `SUBSCRIBE_URL` 格式（以 `https://` 开头），若订阅含特殊字符请 URL 编码。
+- **订阅配置无效**：确认 `SUBSCRIBE_URL`（或 `SUBSCRIBE_URL_N`）格式（以 `https://` 开头），若订阅含特殊字符请 URL 编码；查看容器启动日志确认识别到的订阅模式与名称。
 - **节点不显示**：节点来自订阅，URL 错误或墙外时 `proxy-providers` 拉取会失败，查看 mihomo 日志确认。
 - **TUN 模式**：启用 TUN 后，宿主机需 `NET_ADMIN` 权限并挂载 `/dev/net/tun` 设备，取消 compose 中注释即可。
 
