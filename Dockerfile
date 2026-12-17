@@ -24,9 +24,10 @@ RUN echo "正在克隆 MetaCubeX/metacubexd 版本: ${METACUBEXD_VERSION}" \
     && git clone -b ${METACUBEXD_VERSION} --depth 1 https://github.com/MetaCubeX/metacubexd.git . \
     || (echo "克隆失败，尝试使用 main 分支..." && git clone --depth 1 https://github.com/MetaCubeX/metacubexd.git .)
 
-# 安装依赖并构建静态资源
-# - 新版 Metacubexd（monorepo，含 packages/ui）使用 pnpm --filter @metacubexd/ui generate，产物在 packages/ui/.output/public
-# - 旧版 Metacubexd（单包 Vite 工程，如 v1.195.0 ~ v1.251.3）使用 pnpm build，产物在 dist
+# 安装依赖并构建静态资源（兼容 Metacubexd 三个时期的工程结构）
+# - 新版 monorepo（v1.265.x+，含 packages/ui）：pnpm --filter @metacubexd/ui generate -> packages/ui/.output/public
+# - 中期 Nuxt 单包（如 v1.234.x ~ v1.251.x，含 generate 脚本）：pnpm generate -> .output/public
+# - 早期 Vite 单包（如 v1.195.x ~ v1.218.x）：pnpm build -> dist
 # 这样同一份 Dockerfile 既能构建当前版本，也能回编历史版本的多架构镜像
 RUN set -eux; \
     echo "安装依赖..."; \
@@ -34,12 +35,23 @@ RUN set -eux; \
     echo "构建静态资源..."; \
     if [ -f /build/packages/ui/package.json ]; then \
       pnpm --filter @metacubexd/ui generate; \
-      OUTPUT_DIR="packages/ui/.output/public"; \
+    elif grep -q '"generate"[[:space:]]*:' /build/package.json; then \
+      pnpm generate; \
     else \
       pnpm build; \
-      OUTPUT_DIR="dist"; \
     fi; \
-    test -f "/build/${OUTPUT_DIR}/index.html"; \
+    OUTPUT_DIR=""; \
+    for candidate in "packages/ui/.output/public" ".output/public" "dist" "build" ".output" "public"; do \
+      if [ -f "/build/${candidate}/index.html" ]; then \
+        OUTPUT_DIR="${candidate}"; \
+        break; \
+      fi; \
+    done; \
+    if [ -z "${OUTPUT_DIR}" ]; then \
+      echo "❌ 未找到包含 index.html 的前端构建产物，/build 目录如下："; \
+      ls -la /build; \
+      exit 1; \
+    fi; \
     echo "✅ 前端产物验证通过: /build/${OUTPUT_DIR}"; \
     mkdir -p /build/final; \
     cp -r "/build/${OUTPUT_DIR}/"* /build/final/
