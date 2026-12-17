@@ -27,6 +27,11 @@ on:
         required: false
         type: boolean
         default: true
+      push_dockerhub:
+        description: '是否推送到 Docker Hub（回编历史版本时可取消勾选，仅推送 GHCR）'
+        required: false
+        type: boolean
+        default: true
 
 env:
   REGISTRY: ghcr.io
@@ -51,6 +56,7 @@ jobs:
           INPUT_METACUBEXD_VERSION: ${{ inputs.metacubexd_version }}
           INPUT_PLATFORMS: ${{ inputs.platforms }}
           INPUT_UPDATE_LATEST: ${{ inputs.update_latest }}
+          INPUT_PUSH_DOCKERHUB: ${{ inputs.push_dockerhub }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
@@ -70,6 +76,8 @@ jobs:
           PLATFORMS="${INPUT_PLATFORMS:-linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6,linux/ppc64le,linux/riscv64,linux/s390x}"
           UPDATE_LATEST="${INPUT_UPDATE_LATEST:-true}"
           if [ "$UPDATE_LATEST" != "true" ]; then UPDATE_LATEST="false"; fi
+          PUSH_DOCKERHUB="${INPUT_PUSH_DOCKERHUB:-true}"
+          if [ "$PUSH_DOCKERHUB" != "true" ]; then PUSH_DOCKERHUB="false"; fi
 
           # 根据目标版本实际上游发布的内核资产过滤平台（例如 v1.19.0~v1.19.5 无 ppc64le 资产）
           RELEASE_JSON=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
@@ -109,13 +117,18 @@ jobs:
             echo "IMAGE_FULL_NAME=$IMAGE_FULL_NAME"
             echo "PLATFORMS=$PLATFORMS"
             echo "UPDATE_LATEST=$UPDATE_LATEST"
+            echo "PUSH_DOCKERHUB=$PUSH_DOCKERHUB"
             echo "OCI_DESCRIPTION=$OCI_DESCRIPTION"
             echo "TAGS<<EOF"
             echo "${IMAGE_FULL_NAME}:${MI_VERSION}"
-            echo "${{ env.DOCKERHUB_IMAGE_NAME }}:${MI_VERSION}"
+            if [ "$PUSH_DOCKERHUB" = "true" ]; then
+              echo "${{ env.DOCKERHUB_IMAGE_NAME }}:${MI_VERSION}"
+            fi
             if [ "$UPDATE_LATEST" = "true" ]; then
               echo "${IMAGE_FULL_NAME}:latest"
-              echo "${{ env.DOCKERHUB_IMAGE_NAME }}:latest"
+              if [ "$PUSH_DOCKERHUB" = "true" ]; then
+                echo "${{ env.DOCKERHUB_IMAGE_NAME }}:latest"
+              fi
             fi
             echo "EOF"
           } >> "$GITHUB_ENV"
@@ -123,6 +136,7 @@ jobs:
           echo "METACUBEXD_VERSION=$METACUBEXD_VERSION"
           echo "PLATFORMS=$PLATFORMS"
           echo "UPDATE_LATEST=$UPDATE_LATEST"
+          echo "PUSH_DOCKERHUB=$PUSH_DOCKERHUB"
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
@@ -210,7 +224,7 @@ jobs:
           grep -A2 "构建信息" release_notes.md || echo "生成成功"
 
       - name: Update Docker Hub description
-        if: ${{ env.UPDATE_LATEST == 'true' }}
+        if: ${{ env.UPDATE_LATEST == 'true' && env.PUSH_DOCKERHUB == 'true' }}
         uses: peter-evans/dockerhub-description@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
