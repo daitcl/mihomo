@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1.7
-
 # ========== 第一阶段：构建 Metacubexd 前端 ==========
 # 前端产物与目标架构无关，使用 BUILDPLATFORM 在本机构建，避免 QEMU 模拟拖慢速度
 FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
