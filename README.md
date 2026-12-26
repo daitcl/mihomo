@@ -356,7 +356,7 @@ proxy-providers:
 >
 > 仓库地址：https://github.com/daitcl/mihomo
 >
-> 作者：[daitcl](https://blog.daitcc.top)
+> 作者：[daitcl](https://www.daitcc.top/)
 >
 > 项目源码：[mihomo](https://github.com/MetaCubeX/mihomo) | [Metacubexd](https://github.com/MetaCubeX/metacubexd)
 >
