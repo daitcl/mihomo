@@ -1,0 +1,129 @@
+name: 🐛 Bug 反馈
+description: 镜像拉取、容器启动、配置生成、面板或代理异常等问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先阅读 [README](https://github.com/daitcl/mihomo#readme) 的「常见问题」。
+
+        ⚠️ **请勿泄露敏感信息**：贴出配置或日志前，请将订阅链接（`SUBSCRIBE_URL*`）、`CLASH_SECRET`、节点地址等替换为 `***`。
+
+  - type: checkboxes
+    id: prechecks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索过现有 Issue（包括已关闭的）确认没有重复问题
+          required: true
+        - label: 我已阅读 README 的「快速上手」与「常见问题」并核对过端口映射和环境变量
+          required: true
+        - label: 我贴出的日志与配置已脱敏
+          required: true
+
+  - type: dropdown
+    id: problem-type
+    attributes:
+      label: 问题类型
+      options:
+        - 镜像拉取 / 下载失败
+        - 镜像构建 / 多架构 manifest 相关
+        - 容器启动失败 / 配置生成异常
+        - 面板（Metacubexd）无法访问或异常
+        - 代理端口 / 节点 / 订阅拉取异常
+        - 架构或平台兼容问题（no matching manifest 等）
+        - 文档或示例有误
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: image
+    attributes:
+      label: 镜像地址与标签
+      description: 从哪个仓库拉取的哪个标签？可在 `docker ps` / `docker inspect` 查看。
+      placeholder: 例如：daitcl/mihomo:latest 或 daitcl/mihomo:v1.19.x / ghcr.io/daitcl/mihomo:latest
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: 部署方式
+      options:
+        - docker run
+        - docker-compose / docker compose
+        - 群晖 / 飞牛 / Unraid 等 NAS 面板
+        - 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: arch
+    attributes:
+      label: 宿主机平台 / 架构
+      description: 可用 `uname -m` 或 `docker info` 查看；不确定可选最后一项。
+      options:
+        - linux/amd64（x86_64）
+        - linux/arm64（ARMv8 / 树莓派 64 位）
+        - linux/arm/v7（32 位 ARMv7）
+        - linux/arm/v6（ARMv6）
+        - linux/ppc64le
+        - linux/riscv64
+        - linux/s390x
+        - 其他 / 不确定
+    validations:
+      required: true
+
+  - type: input
+    id: runtime
+    attributes:
+      label: Docker 版本与宿主机系统
+      placeholder: 例如：Docker 27.3.1 / Debian 12 x86_64；群晖 DSM 7.2
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 描述启动命令 / 编排文件的关键参数（订阅模式：单订阅 / 多订阅，订阅数量，端口映射，挂载目录等，敏感信息请脱敏）。
+      placeholder: |
+        1. 使用 docker run / docker-compose 启动（可附脱敏后的命令）
+        2. 设置的环境变量：SUBSCRIBE_MODE=auto，共 1 个订阅
+        3. 访问 8080 面板 / 使用 7890 端口...
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 实际发生了什么？可写出报错提示。
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志（已脱敏）
+      description: 容器问题请贴出 `docker logs --tail 100 mihomo` 的关键片段；构建问题请贴出对应 Actions 构建步骤日志。
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可贴出脱敏后的 docker-compose.yml / docker run 命令、首次生成的 config.yaml 片段，或已尝试过的排查方法。
+    validations:
+      required: false

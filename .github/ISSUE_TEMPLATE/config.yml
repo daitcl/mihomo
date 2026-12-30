@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 使用文档与常见问题（README）
+    url: https://github.com/daitcl/mihomo/blob/main/README.md
+    about: 快速上手、环境变量、多订阅配置与常见问题排查

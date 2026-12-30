@@ -1,0 +1,64 @@
+name: ✨ 功能建议
+description: 镜像构建、环境变量、配置模板或文档等方面的建议
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢建议！请尽量描述使用场景和想解决的问题。
+
+  - type: checkboxes
+    id: prechecks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索过现有 Issue 确认没有相同或相似的建议
+          required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及范围
+      options:
+        - 镜像构建 / 多架构支持
+        - 启动脚本 / 环境变量（SUBSCRIBE_* 等）
+        - 配置模板 / 分组 / 分流规则
+        - 面板集成（Metacubexd）
+        - 端口 / 网络（TUN 等）
+        - 文档与示例
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 需求背景 / 想解决的问题
+      description: 现在有什么不便？你的使用场景是什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望的方案 / 效果
+      description: 希望容器或镜像怎么表现？有参考实现也可以说明。
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+      description: 可选。是否有临时绕过办法或其他思路？
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可选。示例配置、参考链接等。
+    validations:
+      required: false
